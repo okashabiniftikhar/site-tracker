@@ -1,6 +1,15 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <!-- PWA -->
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Site Tracker" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="icon" type="image/png" href="./icon-192.png" />
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Site BOQ, Manpower &amp; Equipment Tracker</title>
@@ -45,7 +54,9 @@
           <nav id="langNavContainer" aria-label="Language" class="flex items-center bg-slate-800/90 p-1.5 rounded-2xl border border-slate-700">
             <button id="langEnBtn" type="button" class="px-3 py-2 rounded-xl text-xs font-bold transition-all bg-amber-400 text-slate-950 cursor-pointer">EN</button>
             <button id="langArBtn" type="button" class="px-3 py-2 rounded-xl text-xs font-bold transition-all text-slate-300 hover:text-white cursor-pointer">ع</button>
-          </nav>
+          </nav>          <button id="installAppBtn" type="button" onclick="installPwa()" class="hidden px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold shadow cursor-pointer">
+            ⬇ Install App
+          </button>
         </div>
       </div>
     </div>
@@ -1709,9 +1720,43 @@
       renderSupervisorView();
       renderEngineerView();
     }
-
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initializeApp);
     else initializeApp();
-  </script>
+      /* ===================== PWA SERVICE WORKER ===================== */
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./service-worker.js')
+          .then((reg) => console.log('Service Worker registered:', reg.scope))
+          .catch((err) => console.warn('Service Worker registration failed:', err));
+      });
+    }
+
+    // Custom "Install App" button (uses the browser's deferred install prompt)
+    let deferredInstallPrompt = null;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      const btn = document.getElementById('installAppBtn');
+      if (btn) btn.classList.remove('hidden');
+    });
+
+    window.installPwa = async function() {
+      if (!deferredInstallPrompt) {
+        showToast('To install: open browser menu → "Add to Home Screen" or "Install App".', 'info');
+        return;
+      }
+      deferredInstallPrompt.prompt();
+      const { outcome } = await deferredInstallPrompt.userChoice;
+      if (outcome === 'accepted') showToast('App installed on your device.', 'success');
+      deferredInstallPrompt = null;
+      const btn = document.getElementById('installAppBtn');
+      if (btn) btn.classList.add('hidden');
+    };
+
+    window.addEventListener('appinstalled', () => {
+      showToast('App installed successfully.', 'success');
+      const btn = document.getElementById('installAppBtn');
+      if (btn) btn.classList.add('hidden');
+    });</script>
 </body>
 </html>
