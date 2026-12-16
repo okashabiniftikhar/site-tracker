@@ -1,5 +1,5 @@
 // Service Worker — Site Tracker PWA
-const CACHE_NAME = 'site-tracker-v1';
+const CACHE_NAME = 'site-tracker-v2';
 const CORE_ASSETS = [
   './',
   './index.html',
