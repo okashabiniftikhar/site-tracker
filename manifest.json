@@ -2,7 +2,7 @@
   "name": "Site Progress & BOQ Tracker",
   "short_name": "Site Tracker",
   "description": "Daily BOQ, manpower and equipment tracker for construction sites",
-  "start_url": "./index.html",
+  "start_url": "./index.html?role=supervisor",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
