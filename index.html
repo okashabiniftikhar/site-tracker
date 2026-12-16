@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Site BOQ, Manpower &amp; Equipment Tracker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- PWA -->
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Site Tracker" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="icon" type="image/png" href="./icon-192.png" />
+
+  <!-- FORCE SUPERVISOR MODE MARKER (used by export function) -->
+  <script>
+    if (localStorage.getItem('site_force_supervisor_only') === '1') {
+      window.__FORCE_SUPERVISOR_ONLY__ = true;
+    }
+  </script>
+
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+    ::-webkit-scrollbar { height: 8px; width: 8px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen flex flex-col">
+
+  <header class="bg-gradient-to-r from-slate-900 via-blue-950 to-slate-900 text-white shadow-lg sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <span class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-amber-400 text-slate-950 font-extrabold text-sm shadow">BOQ</span>
+            <h1 class="text-lg sm:text-2xl font-extrabold tracking-tight text-white" data-i18n="appTitle">Site Progress &amp; BOQ Tracker</h1>
+            <span id="networkStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-200 border border-emerald-400/30">
+              <span class="w-2 h-2 rounded-full bg-emerald-400"></span>Online • Shared Server
+            </span>
+            <span id="syncQueueBadge" class="hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-400/20 text-amber-200 border border-amber-300/40">
+              0 Offline Reports Queued
+            </span>
+          </div>
+          <p class="text-xs sm:text-sm text-slate-300 mt-1">
+            Auto-sync to shared server (<span class="font-semibold text-amber-300">Master_BOQ • Daily_Entry • Supervisors • Summary_For_You</span>) — works offline and pushes on reconnect
+          </p>
+        </div>
+        <div class="flex items-center gap-2 self-start lg:self-auto">
+          <nav id="roleNavContainer" aria-label="Role Tabs" class="flex items-center bg-slate-800/90 p-1.5 rounded-2xl border border-slate-700">
+            <button id="tabSupervisorBtn" type="button" data-i18n="tabSupervisor" class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all bg-amber-400 text-slate-950 shadow cursor-pointer">Supervisor Tab</button>
+            <button id="tabEngineerBtn" type="button" data-i18n="tabEngineer" class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all text-slate-300 hover:text-white cursor-pointer">Planning Engineer Tab</button>
+          </nav>
+          <nav id="langNavContainer" aria-label="Language" class="flex items-center bg-slate-800/90 p-1.5 rounded-2xl border border-slate-700">
+            <button id="langEnBtn" type="button" class="px-3 py-2 rounded-xl text-xs font-bold transition-all bg-amber-400 text-slate-950 cursor-pointer">EN</button>
+            <button id="langArBtn" type="button" class="px-3 py-2 rounded-xl text-xs font-bold transition-all text-slate-300 hover:text-white cursor-pointer">ع</button>
+          </nav>
+          <button id="installAppBtn" type="button" onclick="installPwa()" class="hidden px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold shadow cursor-pointer">⬇ Install App</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div id="toastBanner" class="hidden fixed bottom-5 right-5 z-50 max-w-md w-[calc(100%-2.5rem)] sm:w-auto">
+    <div id="toastCard" class="rounded-2xl px-4 py-3.5 shadow-xl border text-sm font-semibold flex items-start justify-between gap-3 bg-slate-900 text-white border-slate-700">
+      <span id="toastMessage" class="leading-snug"></span>
+      <button id="toastCloseBtn" type="button" aria-label="Dismiss notification" class="text-slate-300 hover:text-white font-bold px-1 cursor-pointer">✕</button>
+    </div>
+  </div>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- ==================== SUPERVISOR VIEW ==================== -->
+    <section id="supervisorView" class="space-y-6">
+
+      <div id="offlineSyncNotice" class="hidden bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="text-xs sm:text-sm text-emerald-900">
+          <span class="font-bold">Offline Data Synced:</span>
+          <span id="offlineSyncNoticeText"></span>
+        </div>
+        <button id="dismissSyncNoticeBtn" type="button" class="px-3 py-1.5 rounded-xl bg-emerald-700 text-white text-xs font-bold self-start sm:self-auto cursor-pointer">OK</button>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 mb-4 border-b border-slate-100">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold text-slate-900" data-i18n="supSetupTitle">Supervisor Daily Report Setup</h2>
+            <p class="text-xs sm:text-sm text-slate-500">Select your <span class="font-semibold text-slate-700">Supervisor Name</span>, enter your <span class="font-semibold text-slate-700">Passcode</span>, then unlock.</p>
+          </div>
+          <div class="flex items-center gap-2 self-start sm:self-auto">
+            <span id="lastSavedLabel" class="text-xs font-semibold text-slate-500">Auto-saved locally</span>
+            <button id="clearDraftBtn" type="button" data-i18n="btnClearDraft" class="px-3.5 py-2 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700 transition cursor-pointer">Clear Draft</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div>
+            <label for="supNameSelect" data-i18n="lblSupName" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">1. Supervisor Name</label>
+            <select id="supNameSelect" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:bg-white focus:border-blue-600 focus:outline-none"></select>
+          </div>
+          <div>
+            <label for="supDateInput" data-i18n="lblReportDate" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Report Date</label>
+            <input id="supDateInput" type="date" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:bg-white focus:border-blue-600 focus:outline-none" />
+          </div>
+          <div class="sm:col-span-2">
+            <label for="supPasscodeInput" data-i18n="lblPasscode" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Passcode</label>
+            <div class="flex gap-2">
+              <input id="supPasscodeInput" type="password" maxlength="12" placeholder="Enter your personal passcode" autocomplete="off" class="flex-1 rounded-xl border border-amber-300 bg-amber-50/50 px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:bg-white focus:border-amber-500 focus:outline-none" />
+              <button id="unlockSupervisorBtn" type="button" data-i18n="btnUnlock" class="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-950 font-bold text-xs sm:text-sm shadow transition cursor-pointer whitespace-nowrap">Unlock</button>
+            </div>
+            <p id="passcodeStatusMsg" class="mt-1.5 text-xs font-semibold text-slate-500"></p>
+          </div>
+        </div>
+
+        <div id="supervisorLockedOverlay" class="mt-4 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-center">
+          <p class="text-sm font-semibold text-slate-700">Select your name and enter your passcode to unlock your assigned Zones &amp; Scopes.</p>
+          <p class="text-xs text-slate-500 mt-1">Only you can access your work areas. Contact Planning Engineer if you forgot your passcode.</p>
+        </div>
+
+        <div id="supervisorUnlockedSection" class="hidden">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label for="supZoneSelect" data-i18n="lblAssignedZone" class="block text-xs font-bold uppercase tracking-wider text-slate-600">2. Assigned Zone</label>
+                <span id="assignedZoneCountBadge" class="text-[11px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full">0 zones</span>
+              </div>
+              <select id="supZoneSelect" class="w-full rounded-xl border border-blue-300 bg-blue-50/40 px-3.5 py-2.5 text-sm font-bold text-slate-900 focus:bg-white focus:border-blue-600 focus:outline-none"></select>
+            </div>
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label for="supScopeSelect" data-i18n="lblZoneScope" class="block text-xs font-bold uppercase tracking-wider text-slate-600">3. Zone Scope</label>
+                <span id="assignedScopeCountBadge" class="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">0 scopes</span>
+              </div>
+              <select id="supScopeSelect" class="w-full rounded-xl border border-emerald-300 bg-emerald-50/40 px-3.5 py-2.5 text-sm font-bold text-slate-900 focus:bg-white focus:border-emerald-600 focus:outline-none"></select>
+            </div>
+          </div>
+          <div id="supervisorAssignmentBanner" class="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2 text-xs text-slate-600"></div>
+        </div>
+
+        <div id="reportSubmittedBanner" class="hidden mt-4 rounded-xl border border-rose-200 bg-rose-50 p-4">
+          <p class="text-sm font-bold text-rose-900">Report already submitted for this date.</p>
+          <p class="text-xs text-rose-700 mt-1">You cannot edit or re-submit. If a correction is needed, request the Planning Engineer to update the record.</p>
+        </div>
+      </div>
+
+      <div id="supervisorWorkContent" class="space-y-6 hidden">
+
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+          <div class="p-4 sm:p-6 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div>
+              <h3 class="text-base sm:text-lg font-bold text-slate-900" data-i18n="boqActivitiesTitle">Scope Activities — BOQ, Executed &amp; Remaining Quantities</h3>
+              <p id="activeZoneScopeLabel" class="text-xs sm:text-sm text-slate-500 mt-0.5"></p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2.5">
+              <input id="supSearchInput" type="text" data-i18n-placeholder="phSearch" placeholder="Search activity or size..." aria-label="Search BOQ activity" class="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-blue-600 focus:outline-none" />
+              <button id="toggleMissingActivityBtn" type="button" data-i18n="btnAddMissing" class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-950 font-bold text-xs sm:text-sm shadow-xs transition cursor-pointer">+ Add Missing Activity</button>
+              <span id="supBoqCountBadge" class="inline-block px-3 py-1.5 rounded-full text-xs font-bold bg-blue-100 text-blue-900">0 items</span>
+            </div>
+          </div>
+
+          <div id="missingActivityPanel" class="hidden bg-amber-50/80 border-b border-amber-200 p-4 sm:p-6">
+            <div class="flex items-center justify-between mb-3">
+              <div>
+                <h4 class="text-sm font-extrabold text-slate-900">Add Missing Activity Not Listed in BOQ</h4>
+                <p class="text-xs text-slate-600">This item will be flagged as a Missing/Extra Activity in Excel along with today&apos;s executed quantity.</p>
+              </div>
+              <button id="closeMissingPanelBtn" type="button" class="text-xs font-bold text-slate-600 hover:text-slate-900 px-2 py-1 cursor-pointer">Close ✕</button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+              <div>
+                <label for="missZoneInput" class="block text-xs font-bold text-slate-700 mb-1">Zone *</label>
+                <input id="missZoneInput" type="text" placeholder="e.g., Zone 01" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm font-semibold text-slate-900" />
+              </div>
+              <div>
+                <label for="missScopeInput" class="block text-xs font-bold text-slate-700 mb-1">Scope *</label>
+                <input id="missScopeInput" type="text" placeholder="e.g., Main Line" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm font-semibold text-slate-900" />
+              </div>
+              <div class="sm:col-span-2">
+                <label for="missActivityInput" class="block text-xs font-bold text-slate-700 mb-1">Missing Activity Description *</label>
+                <input id="missActivityInput" type="text" placeholder="e.g., Concrete Thrust Block" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm font-semibold text-slate-900" />
+              </div>
+              <div>
+                <label for="missSizeInput" class="block text-xs font-bold text-slate-700 mb-1">Size</label>
+                <input id="missSizeInput" type="text" placeholder="e.g., 160mm" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm text-slate-900" />
+              </div>
+              <div>
+                <label for="missUnitInput" class="block text-xs font-bold text-slate-700 mb-1">Unit *</label>
+                <input id="missUnitInput" type="text" placeholder="e.g., nos / m3 / m" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm font-semibold text-slate-900" />
+              </div>
+              <div>
+                <label for="missEstBoqInput" class="block text-xs font-bold text-slate-700 mb-1">Est. BOQ Qty (Optional)</label>
+                <input id="missEstBoqInput" type="number" min="0" step="any" value="0" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm text-slate-900" />
+              </div>
+              <div>
+                <label for="missTodayQtyInput" class="block text-xs font-bold text-blue-900 mb-1">Today Executed Qty *</label>
+                <input id="missTodayQtyInput" type="number" min="0" step="any" placeholder="0" class="w-full rounded-xl border border-blue-400 bg-white px-3 py-2 text-xs sm:text-sm font-bold text-blue-950" />
+              </div>
+              <div class="sm:col-span-2 lg:col-span-3">
+                <label for="missRemarksInput" class="block text-xs font-bold text-slate-700 mb-1">Reason / Site Remark</label>
+                <input id="missRemarksInput" type="text" placeholder="Why this activity was added on site..." class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm text-slate-900" />
+              </div>
+              <div class="flex items-end">
+                <button id="saveMissingActivityBtn" type="button" class="w-full px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs sm:text-sm shadow transition cursor-pointer">Add to Today&apos;s List</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-slate-200 text-sm">
+              <thead class="bg-slate-900 text-white text-xs uppercase tracking-wider">
+                <tr>
+                  <th class="px-4 py-3 text-left font-bold" data-i18n="thZone">Zone</th>
+                  <th class="px-4 py-3 text-left font-bold" data-i18n="thScope">Scope</th>
+                  <th class="px-4 py-3 text-left font-bold" data-i18n="thActivity">Activity</th>
+                  <th class="px-4 py-3 text-left font-bold" data-i18n="thSize">Size</th>
+                  <th class="px-4 py-3 text-left font-bold" data-i18n="thUnit">Unit</th>
+                  <th class="px-4 py-3 text-right font-bold" data-i18n="thBoqQty">BOQ Qty</th>
+                  <th class="px-4 py-3 text-right font-bold" data-i18n="thExecQty">Executed Qty</th>
+                  <th class="px-4 py-3 text-right font-bold bg-amber-950/60 text-amber-200" data-i18n="thRemQty">Remaining Qty</th>
+                  <th class="px-4 py-3 text-right font-bold bg-blue-950 text-blue-200" data-i18n="thTodayQty">Today Qty</th>
+                  <th class="px-4 py-3 text-right font-bold" data-i18n="thTotalPct">Total / %</th>
+                  <th class="px-4 py-3 text-left font-bold" data-i18n="thRemarks">Field Remarks</th>
+                </tr>
+              </thead>
+              <tbody id="supBoqTableBody" class="divide-y divide-slate-100 bg-white"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-6">
+            <div class="flex items-center justify-between gap-2 mb-4">
+              <div>
+                <h3 class="text-base sm:text-lg font-bold text-slate-900" data-i18n="manpowerTitle">Daily Manpower</h3>
+                <p class="text-xs sm:text-sm text-slate-500">Enter headcount for each trade on site today</p>
+              </div>
+              <span id="supTotalManpowerBadge" class="px-3 py-1.5 rounded-full text-xs font-extrabold bg-blue-100 text-blue-950">Total Manpower: 0</span>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5">
+              <div><label for="mpForeman" data-i18n="mpForeman" class="block text-xs font-bold text-slate-700 mb-1">Foreman</label><input id="mpForeman" type="number" min="0" step="1" value="0" class="sup-mp-input w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-900 focus:bg-white focus:border-blue-600 focus:outline-none" /></div>
+              <div><label for="mpLabor" data-i18n="mpLabor" class="block text-xs font-bold text-slate-700 mb-1">Labor</label><input id="mpLabor" type="number" min="0" step="1" value="0" class="sup-mp-input w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-900 focus:bg-white focus:border-blue-600 focus:outline-none" /></div>
+              <div><label for="mpFlagman" data-i18n="mpFlagman" class="block text-xs font-bold text-slate-700 mb-1">Flagman</label><input id="mpFlagman" type="number" min="0" step="1" value="0" class="sup-mp-input w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-900 focus:bg-white focus:border-blue-600 focus:outline-none" /></div>
+              <div><label for="mpElectrician" data-i18n="mpElectrician" class="block text-xs font-bold text-slate-700 mb-1">Electrician</label><input id="mpElectrician" type="number" min="0" step="1" value="0" class="sup-mp-input w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-900 focus:bg-white focus:border-blue-600 focus:outline-none" /></div>
+              <div><label for="mpPlumber" data-i18n="mpPlumber" class="block text-xs font-bold text-slate-700 mb-1">Plumber</label><input id="mpPlumber" type="number" min="0" step="1" value="0" class="sup-mp-input w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-900 focus:bg-white focus:border-blue-600 focus:outline-none" /></div>
+              <div><label for="mpTechnician" data-i18n="mpTechnician" class="block text-xs font-bold text-slate-700 mb-1">Technician</label><input id="mpTechnician" type="number" min="0" step="1" value="0" class="sup-mp-input w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-900 focus:bg-white focus:border-blue-600 focus:outline-none" /></div>
+              <div class="col-span-2 sm:col-span-1 lg:col-span-2"><label for="mpOther" data-i18n="mpOther" class="block text-xs font-bold text-slate-700 mb-1">Any Other Manpower</label><input id="mpOther" type="number" min="0" step="1" value="0" class="sup-mp-input w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-900 focus:bg-white focus:border-blue-600 focus:outline-none" /></div>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-6">
+            <div class="flex items-center justify-between gap-2 mb-4">
+              <div>
+                <h3 class="text-base sm:text-lg font-bold text-slate-900" data-i18n="equipmentTitle">Daily Construction Equipment</h3>
+                <p class="text-xs sm:text-sm text-slate-500">Enter count for each machine active on site today</p>
+              </div>
+              <span id="supTotalEquipmentBadge" class="px-3 py-1.5 rounded-full text-xs font-extrabold bg-amber-100 text-amber-950">Total Equipment: 0</span>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5">
+              <div><label for="eqExcavator" data-i18n="eqExcavator" class="block text-xs font-bold text-slate-700 mb-1">Excavator</label><input id="eqExcavator" type="number" min="0" step="1" value="0" class="sup-eq-input w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-900 focus:bg-white focus:border-blue-600 focus:outline-none" /></div>
+              <div><label for="eqDozer" data-i18n="eqDozer" class="block text-xs font-bold text-slate-700 mb-1">Dozer (Bulldozer)</label><input id="eqDozer" type="number" min="0" step="1" value="0" class="sup-eq-input w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-900 focus:bg-white focus:border-blue-600 focus:outline-none" /></div>
+              <div><label for="eqBackhoe" data-i18n="eqBackhoe" class="block text-xs font-bold text-slate-700 mb-1">Backhoe / JCB</label><input id="eqBackhoe" type="number" min="0" step="1" value="0" class="sup-eq-input w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-900 focus:bg-white focus:border-blue-600 focus:outline-none" /></div>
+              <div><label for="eqLoader" data-i18n="eqLoader" class="block text-xs font-bold text-slate-700 mb-1">Wheel Loader / Bobcat</label><input id="eqLoader" type="number" min="0" step="1" value="0" class="sup-eq-input w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-900 focus:bg-white focus:border-blue-600 focus:outline-none" /></div>
+              <div><label for="eqRoller" data-i18n="eqRoller" class="block text-xs font-bold text-slate-700 mb-1">Roller / Compactor</label><input id="eqRoller" type="number" min="0" step="1" value="0" class="sup-eq-input w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-900 focus:bg-white focus:border-blue-600 focus:outline-none" /></div>
+              <div><label for="eqGrader" data-i18n="eqGrader" class="block text-xs font-bold text-slate-700 mb-1">Motor Grader</label><input id="eqGrader" type="number" min="0" step="1" value="0" class="sup-eq-input w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-900 focus:bg-white focus:border-blue-600 focus:outline-none" /></div>
+              <div><label for="eqDumpTruck" data-i18n="eqDumpTruck" class="block text-xs font-bold text-slate-700 mb-1">Dump Truck / Tipper</label><input id="eqDumpTruck" type="number" min="0" step="1" value="0" class="sup-eq-input w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-900 focus:bg-white focus:border-blue-600 focus:outline-none" /></div>
+              <div><label for="eqWaterTanker" data-i18n="eqWaterTanker" class="block text-xs font-bold text-slate-700 mb-1">Water Tanker</label><input id="eqWaterTanker" type="number" min="0" step="1" value="0" class="sup-eq-input w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-900 focus:bg-white focus:border-blue-600 focus:outline-none" /></div>
+              <div><label for="eqCrane" data-i18n="eqCrane" class="block text-xs font-bold text-slate-700 mb-1">Crane / Boom Truck</label><input id="eqCrane" type="number" min="0" step="1" value="0" class="sup-eq-input w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-900 focus:bg-white focus:border-blue-600 focus:outline-none" /></div>
+              <div><label for="eqGenerator" data-i18n="eqGenerator" class="block text-xs font-bold text-slate-700 mb-1">Generator / Welding</label><input id="eqGenerator" type="number" min="0" step="1" value="0" class="sup-eq-input w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-900 focus:bg-white focus:border-blue-600 focus:outline-none" /></div>
+              <div class="col-span-2"><label for="eqOther" data-i18n="eqOther" class="block text-xs font-bold text-slate-700 mb-1">Any Other Equipment</label><input id="eqOther" type="number" min="0" step="1" value="0" class="sup-eq-input w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-900 focus:bg-white focus:border-blue-600 focus:outline-none" /></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <p class="text-xs sm:text-sm text-slate-600">Works offline: if internet is disconnected, your submission saves locally and pushes to the shared server automatically when reconnected.</p>
+          <button id="submitDailyReportBtn" type="button" data-i18n="btnSubmitReport" class="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold text-sm shadow transition cursor-pointer self-start sm:self-auto">Submit Daily Report</button>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+          <div class="p-4 sm:p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h3 class="text-base sm:text-lg font-bold text-slate-900" data-i18n="historyTitle">Previous Days&apos; Work — Selected Zone History</h3>
+              <p id="zoneHistorySubtitle" class="text-xs sm:text-sm text-slate-500 mt-0.5">Showing previous daily entries for the selected zone</p>
+            </div>
+            <span id="zoneHistoryCountBadge" class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-slate-200 text-slate-800 self-start sm:self-auto">0 entries</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-slate-200 text-sm">
+              <thead class="bg-slate-800 text-white text-xs uppercase tracking-wider">
+                <tr>
+                  <th class="px-4 py-3 text-left font-bold">Date</th>
+                  <th class="px-4 py-3 text-left font-bold">Supervisor</th>
+                  <th class="px-4 py-3 text-left font-bold">Zone</th>
+                  <th class="px-4 py-3 text-left font-bold">Scope</th>
+                  <th class="px-4 py-3 text-left font-bold">Activity</th>
+                  <th class="px-4 py-3 text-right font-bold">Executed Qty</th>
+                  <th class="px-4 py-3 text-right font-bold">Manpower</th>
+                  <th class="px-4 py-3 text-right font-bold">Equipment</th>
+                  <th class="px-4 py-3 text-left font-bold">Remarks</th>
+                </tr>
+              </thead>
+              <tbody id="zoneHistoryTableBody" class="divide-y divide-slate-100 bg-white"></tbody>
+            </table>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ==================== PLANNING ENGINEER VIEW ==================== -->
+    <section id="engineerView" class="hidden space-y-6">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-6 space-y-4">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold text-slate-900" data-i18n="engControlsTitle">Planning Engineer Controls</h2>
+            <p class="text-xs sm:text-sm text-slate-500">Upload your Excel file, check supervisor submissions, refresh from the shared server, or download the updated workbook.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-3">
+            <input id="boqFileInput" type="file" accept=".xlsx,.xls,.csv,.json" class="hidden" />
+            <button id="uploadBoqBtn" type="button" data-i18n="btnUploadBoq" class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-bold text-xs sm:text-sm shadow transition cursor-pointer">Upload BOQ File</button>
+            <button id="openSubmissionStatusBtn" type="button" data-i18n="btnSubmissionStatus" class="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-500 active:bg-amber-600 text-slate-950 font-bold text-xs sm:text-sm shadow transition cursor-pointer">Submitted / Pending List</button>
+            <button id="refreshFromServerBtn" type="button" data-i18n="btnRefreshServer" class="px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-800 text-white font-bold text-xs sm:text-sm shadow transition cursor-pointer">Refresh From Server</button>
+            <button id="downloadDailyUpdateBtn" type="button" data-i18n="btnDownloadUpdate" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold text-xs sm:text-sm shadow transition cursor-pointer">Download Daily Update</button>
+          </div>
+        </div>
+
+        <div class="pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50 rounded-xl p-3.5">
+          <div class="text-xs text-slate-600">
+            <span class="font-bold text-slate-800">Share with Supervisors (Supervisor Tab Only):</span>
+            Supervisors who open this link see <span class="font-semibold">only</span> the Supervisor Tab (Planning Engineer tab is hidden).
+          </div>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <button id="copySupervisorLinkBtn" type="button" data-i18n="btnCopySupLink" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition cursor-pointer">Copy Supervisor Link</button>
+            <button id="downloadSupervisorHtmlBtn" type="button" data-i18n="btnExportSupHtml" class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 font-bold text-xs transition cursor-pointer">Export Offline Supervisor File</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="p-4 sm:p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 class="text-base sm:text-lg font-bold text-slate-900" data-i18n="manageSupTitle">Manage Supervisors</h3>
+            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">Add / edit supervisors, assigned zones &amp; scopes, and personal passcodes.</p>
+          </div>
+          <button id="addSupervisorBtn" type="button" data-i18n="btnAddSupervisor" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm shadow transition cursor-pointer self-start sm:self-auto">+ Add Supervisor</button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="min-w-full divide-y divide-slate-200 text-sm">
+            <thead class="bg-slate-800 text-white text-xs uppercase tracking-wider">
+              <tr>
+                <th class="px-4 py-3 text-left font-bold">Name</th>
+                <th class="px-4 py-3 text-left font-bold">Assigned Zones</th>
+                <th class="px-4 py-3 text-left font-bold">Assigned Scopes</th>
+                <th class="px-4 py-3 text-left font-bold">Passcode</th>
+                <th class="px-4 py-3 text-left font-bold">Phone</th>
+                <th class="px-4 py-3 text-right font-bold">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="engSupervisorsTableBody" class="divide-y divide-slate-100 bg-white"></tbody>
+          </table>
+        </div>
+        <div class="p-3 bg-slate-50 border-t border-slate-100 text-xs text-slate-500">
+          Tip: Zones and Scopes can be comma-separated (e.g. <code class="bg-slate-200 px-1 rounded">Zone 01, Zone 02</code>).
+        </div>
+      </div>
+
+      <!-- Supervisor submission status table -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="p-4 sm:p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 class="text-base sm:text-lg font-bold text-slate-900" data-i18n="dailySubmissionTitle">Daily Report Submissions</h3>
+            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">Who submitted, when, and who is still pending for the selected date.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <label for="engSubmissionDateInput" class="text-xs font-bold uppercase text-slate-600">Date:</label>
+            <input id="engSubmissionDateInput" type="date" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs sm:text-sm font-bold text-slate-900" />
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="min-w-full divide-y divide-slate-200 text-sm">
+            <thead class="bg-slate-900 text-white text-xs uppercase tracking-wider">
+              <tr>
+                <th class="px-4 py-3 text-left font-bold">Supervisor Name</th>
+                <th class="px-4 py-3 text-left font-bold">Status</th>
+                <th class="px-4 py-3 text-left font-bold">Date Submitted</th>
+                <th class="px-4 py-3 text-left font-bold">Time Submitted</th>
+                <th class="px-4 py-3 text-right font-bold">Activities Logged</th>
+              </tr>
+            </thead>
+            <tbody id="engSubmissionTableBody" class="divide-y divide-slate-100 bg-white"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="submissionStatusModal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full overflow-hidden">
+      <div class="p-4 sm:p-6 bg-slate-900 text-white flex items-center justify-between gap-4">
+        <div>
+          <h3 class="text-base sm:text-lg font-bold" data-i18n="subStatusTitle">Supervisor Report Submission Status</h3>
+          <p class="text-xs text-slate-300 mt-0.5">Shows how many supervisors submitted and who is still pending</p>
+        </div>
+        <button id="closeSubmissionModalBtn" type="button" aria-label="Close modal" class="text-slate-300 hover:text-white font-bold text-lg px-2 py-1 cursor-pointer">✕</button>
+      </div>
+      <div class="p-4 sm:p-6 space-y-5 max-h-[75vh] overflow-y-auto">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+          <label for="modalStatusDateInput" class="text-xs font-bold uppercase text-slate-600">Checking Report Date:</label>
+          <input id="modalStatusDateInput" type="date" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs sm:text-sm font-bold text-slate-900" />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="rounded-xl bg-slate-100 p-3.5 border border-slate-200">
+            <div class="text-xs font-bold uppercase text-slate-500">Total Supervisors</div>
+            <div id="modalTotalCount" class="text-2xl font-extrabold text-slate-900 mt-1">0</div>
+          </div>
+          <div class="rounded-xl bg-emerald-50 p-3.5 border border-emerald-200">
+            <div class="text-xs font-bold uppercase text-emerald-700">Submitted</div>
+            <div id="modalSubmittedCount" class="text-2xl font-extrabold text-emerald-800 mt-1">0</div>
+          </div>
+          <div class="rounded-xl bg-rose-50 p-3.5 border border-rose-200">
+            <div class="text-xs font-bold uppercase text-rose-700">Pending</div>
+            <div id="modalPendingCount" class="text-2xl font-extrabold text-rose-800 mt-1">0</div>
+          </div>
+        </div>
+        <div class="border border-slate-200 rounded-xl overflow-hidden">
+          <table class="min-w-full divide-y divide-slate-200 text-sm">
+            <thead class="bg-slate-50 text-xs uppercase text-slate-600">
+              <tr>
+                <th class="px-4 py-2.5 text-left font-bold">Supervisor Name</th>
+                <th class="px-4 py-2.5 text-left font-bold">Assigned Zones &amp; Scopes</th>
+                <th class="px-4 py-2.5 text-left font-bold">Status</th>
+              </tr>
+            </thead>
+            <tbody id="submissionStatusListBody" class="divide-y divide-slate-100 bg-white"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* ===================== STORAGE KEYS & CONFIG ===================== */
+    const STORAGE_KEYS = {
+      BOQ: 'site_pc_master_boq_v5',
+      SUPERVISORS: 'site_pc_supervisors_v5',
+      DAILY_ENTRIES: 'site_pc_daily_entries_v5',
+      OFFLINE_QUEUE: 'site_pc_offline_queue_v5',
+      DRAFTS: 'site_pc_drafts_v5'
+    };
+
+    const LANG_STORAGE_KEY = 'site_pc_lang_v1';
+
+    // PASTE YOUR GOOGLE APPS SCRIPT /exec URL HERE
+    const SYNC_CONFIG = {
+      backendUrl: 'PASTE_YOUR_APPS_SCRIPT_EXEC_URL_HERE',
+      autoPullIntervalMs: 30000
+    };
+
+    /* ===================== I18N (EN + AR) ===================== */
+    const I18N = {
+      en: {
+        appTitle: 'Site Progress & BOQ Tracker',
+        tabSupervisor: 'Supervisor Tab',
+        tabEngineer: 'Planning Engineer Tab',
+        supSetupTitle: 'Supervisor Daily Report Setup',
+        engControlsTitle: 'Planning Engineer Controls',
+        lblSupName: '1. Supervisor Name',
+        lblReportDate: 'Report Date',
+        lblPasscode: 'Passcode',
+        lblAssignedZone: '2. Assigned Zone',
+        lblZoneScope: '3. Zone Scope',
+        btnUnlock: 'Unlock',
+        btnClearDraft: 'Clear Draft',
+        boqActivitiesTitle: 'Scope Activities — BOQ, Executed & Remaining Quantities',
+        btnAddMissing: '+ Add Missing Activity',
+        phSearch: 'Search activity or size...',
+        manpowerTitle: 'Daily Manpower',
+        equipmentTitle: 'Daily Construction Equipment',
+        btnSubmitReport: 'Submit Daily Report',
+        historyTitle: "Previous Days' Work — Selected Zone History",
+        btnUploadBoq: 'Upload BOQ File',
+        btnSubmissionStatus: 'Submitted / Pending List',
+        btnRefreshServer: 'Refresh From Server',
+        btnDownloadUpdate: 'Download Daily Update',
+        manageSupTitle: 'Manage Supervisors',
+        btnAddSupervisor: '+ Add Supervisor',
+        dailySubmissionTitle: 'Daily Report Submissions',
+        uploadedBoqTitle: 'Uploaded BOQ Items',
+        subStatusTitle: 'Supervisor Report Submission Status',
+        btnCopySupLink: 'Copy Supervisor Link',
+        btnExportSupHtml: 'Export Offline Supervisor File',
+        thZone: 'Zone', thScope: 'Scope', thActivity: 'Activity', thSize: 'Size',
+        thUnit: 'Unit', thBoqQty: 'BOQ Qty', thExecQty: 'Executed Qty',
+        thRemQty: 'Remaining Qty', thTodayQty: 'Today Qty', thTotalPct: 'Total / %', thRemarks: 'Field Remarks',
+        mpForeman: 'Foreman', mpLabor: 'Labor', mpFlagman: 'Flagman',
+        mpElectrician: 'Electrician', mpPlumber: 'Plumber', mpTechnician: 'Technician',
+        mpOther: 'Any Other Manpower',
+        eqExcavator: 'Excavator', eqDozer: 'Dozer (Bulldozer)', eqBackhoe: 'Backhoe / JCB',
+        eqLoader: 'Wheel Loader / Bobcat', eqRoller: 'Roller / Compactor', eqGrader: 'Motor Grader',
+        eqDumpTruck: 'Dump Truck / Tipper', eqWaterTanker: 'Water Tanker',
+        eqCrane: 'Crane / Boom Truck', eqGenerator: 'Generator / Welding', eqOther: 'Any Other Equipment',
+        lblAddedBySup: 'Added by Supervisor',
+        lblMissingActivity: 'Missing Activity'
+      },
+      ar: {
+        appTitle: 'متابعة تقدم الموقع وجداول الكميات',
+        tabSupervisor: 'تبويب المشرف',
+        tabEngineer: 'تبويب مهندس التخطيط',
+        supSetupTitle: 'إعداد التقرير اليومي للمشرف',
+        engControlsTitle: 'أدوات مهندس التخطيط',
+        lblSupName: '١. اسم المشرف',
+        lblReportDate: 'تاريخ التقرير',
+        lblPasscode: 'رمز الدخول',
+        lblAssignedZone: '٢. المنطقة المعينة',
+        lblZoneScope: '٣. نطاق المنطقة',
+        btnUnlock: 'فتح',
+        btnClearDraft: 'مسح المسودة',
+        boqActivitiesTitle: 'أنشطة النطاق — الكميات التعاقدية والمنفذة والمتبقية',
+        btnAddMissing: '+ إضافة نشاط غير مدرج',
+        phSearch: 'ابحث عن نشاط أو مقاس...',
+        manpowerTitle: 'القوى العاملة اليومية',
+        equipmentTitle: 'معدات البناء اليومية',
+        btnSubmitReport: 'إرسال التقرير اليومي',
+        historyTitle: 'أعمال الأيام السابقة — سجل المنطقة المختارة',
+        btnUploadBoq: 'رفع ملف جدول الكميات',
+        btnSubmissionStatus: 'قائمة المرسل / المعلق',
+        btnRefreshServer: 'تحديث من الخادم',
+        btnDownloadUpdate: 'تنزيل التحديث اليومي',
+        manageSupTitle: 'إدارة المشرفين',
+        btnAddSupervisor: '+ إضافة مشرف',
+        dailySubmissionTitle: 'التقارير اليومية المرسلة',
+        uploadedBoqTitle: 'بنود جدول الكميات المرفوعة',
+        subStatusTitle: 'حالة إرسال تقارير المشرفين',
+        btnCopySupLink: 'نسخ رابط المشرف',
+        btnExportSupHtml: 'تصدير ملف مشرف بدون إنترنت',
+        thZone: 'المنطقة', thScope: 'النطاق', thActivity: 'النشاط', thSize: 'المقاس',
+        thUnit: 'الوحدة', thBoqQty: 'كمية العقد', thExecQty: 'الكمية المنفذة',
+        thRemQty: 'الكمية المتبقية', thTodayQty: 'كمية اليوم', thTotalPct: 'الإجمالي / %', thRemarks: 'ملاحظات الموقع',
+        mpForeman: 'المراقب', mpLabor: 'العمال', mpFlagman: 'حامل الراية',
+        mpElectrician: 'كهربائي', mpPlumber: 'سباك', mpTechnician: 'فني',
+        mpOther: 'عمالة أخرى',
+        eqExcavator: 'حفارة', eqDozer: 'بلدوزر', eqBackhoe: 'حفار خلفي / JCB',
+        eqLoader: 'لودر / بوبكات', eqRoller: 'مداحل', eqGrader: 'جريدر',
+        eqDumpTruck: 'شاحنة قلاب', eqWaterTanker: 'صهريج مياه',
+        eqCrane: 'رافعة / شاحنة رافعة', eqGenerator: 'مولد / لحام', eqOther: 'معدات أخرى',
+        lblAddedBySup: 'أضيف بواسطة المشرف',
+        lblMissingActivity: 'نشاط غير مدرج'
+      }
+    };
+
+    function getCurrentLang() {
+      try { return localStorage.getItem(LANG_STORAGE_KEY) === 'ar' ? 'ar' : 'en'; }
+      catch { return 'en'; }
+    }
+
+    function applyLanguage(lang) {
+      const dict = I18N[lang] || I18N.en;
+      document.documentElement.lang = lang;
+      document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.getAttribute('data-i18n');
+        if (dict[key]) el.textContent = dict[key];
+      });
+      document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+        const key = el.getAttribute('data-i18n-placeholder');
+        if (dict[key]) el.setAttribute('placeholder', dict[key]);
+      });
+      document.querySelectorAll('[data-i18n-aria]').forEach(el => {
+        const key = el.getAttribute('data-i18n-aria');
+        if (dict[key]) el.setAttribute('aria-label', dict[key]);
+      });
+      const enBtn = document.getElementById('langEnBtn');
+      const arBtn = document.getElementById('langArBtn');
+      if (enBtn) enBtn.className = 'px-3 py-2 rounded-xl text-xs font-bold transition-all ' + (lang === 'en' ? 'bg-amber-400 text-slate-950 cursor-pointer' : 'text-slate-300 hover:text-white cursor-pointer');
+      if (arBtn) arBtn.className = 'px-3 py-2 rounded-xl text-xs font-bold transition-all ' + (lang === 'ar' ? 'bg-amber-400 text-slate-950 cursor-pointer' : 'text-slate-300 hover:text-white cursor-pointer');
+      try { localStorage.setItem(LANG_STORAGE_KEY, lang); } catch {}
+    }
+
+    function setLanguage(lang) {
+      applyLanguage(lang);
+      if (typeof renderSupervisorView === 'function') renderSupervisorView();
+      if (typeof renderEngineerView === 'function') renderEngineerView();
+    }
+
+    function t(key) {
+      const dict = I18N[getCurrentLang()] || I18N.en;
+      return dict[key] || key;
+    }
+
+    /* ===================== DEFAULT DATA ===================== */
+    const DEFAULT_SUPERVISORS = [
+      { name: 'Khalid Al-Harbi', zones: ['Zone 01', 'Zone 02'], scopes: ['Main Line', 'Irrigation Laterals'], zoneScopes: { 'Zone 01': ['Main Line', 'Irrigation Laterals'], 'Zone 02': ['Main Line'] }, phone: '', passcode: '1234' },
+      { name: 'Tariq Mansour', zones: ['Zone 01', 'Zone 03'], scopes: ['Irrigation Laterals', 'Valve Chambers'], zoneScopes: { 'Zone 01': ['Irrigation Laterals'], 'Zone 03': ['Valve Chambers'] }, phone: '', passcode: '2345' },
+      { name: 'Yousef Qahtani', zones: ['Zone 02', 'Zone 03'], scopes: ['Main Line', 'Drainage'], zoneScopes: { 'Zone 02': ['Main Line', 'Drainage'], 'Zone 03': ['Drainage'] }, phone: '', passcode: '3456' },
+      { name: 'Omar Zahrani', zones: ['Pump Station'], scopes: ['Mechanical & Piping'], zoneScopes: { 'Pump Station': ['Mechanical & Piping'] }, phone: '', passcode: '4567' }
+    ];
+
+    const DEFAULT_BOQ = [
+      { id: 'BOQ-1', zone: 'Zone 01', scope: 'Main Line', activity: 'HDPE Mainline Pipe Laying', size: '160mm PN10', unit: 'meter', boqQty: 4571, executedQty: 1120, isMissingItem: false, remarks: 'Main trench excavation & fusion jointing' },
+      { id: 'BOQ-2', zone: 'Zone 01', scope: 'Main Line', activity: 'Sand Bedding & Backfill', size: '160mm Trench', unit: 'm3', boqQty: 1850, executedQty: 460, isMissingItem: false, remarks: 'Compaction tested' },
+      { id: 'BOQ-3', zone: 'Zone 01', scope: 'Main Line', activity: 'Isolation Gate Valve Installation', size: '160mm', unit: 'nos', boqQty: 18, executedQty: 6, isMissingItem: false, remarks: '' },
+      { id: 'BOQ-4', zone: 'Zone 01', scope: 'Irrigation Laterals', activity: 'Lateral PVC Pipe Installation', size: '63mm', unit: 'meter', boqQty: 2400, executedQty: 750, isMissingItem: false, remarks: '' },
+      { id: 'BOQ-5', zone: 'Zone 01', scope: 'Irrigation Laterals', activity: 'Quick Coupling Valves', size: '1.5 inch', unit: 'nos', boqQty: 64, executedQty: 20, isMissingItem: false, remarks: '' },
+      { id: 'BOQ-6', zone: 'Zone 02', scope: 'Main Line', activity: 'HDPE Mainline Pipe Laying', size: '160mm PN10', unit: 'meter', boqQty: 3200, executedQty: 640, isMissingItem: false, remarks: '' },
+      { id: 'BOQ-7', zone: 'Zone 02', scope: 'Main Line', activity: 'Air Release Valve Assembly', size: '50mm', unit: 'nos', boqQty: 14, executedQty: 4, isMissingItem: false, remarks: '' },
+      { id: 'BOQ-8', zone: 'Zone 02', scope: 'Drainage', activity: 'Perforated Sub-Surface Drain', size: '110mm', unit: 'meter', boqQty: 1420, executedQty: 300, isMissingItem: false, remarks: 'Geotextile wrap checked' },
+      { id: 'BOQ-9', zone: 'Zone 03', scope: 'Valve Chambers', activity: 'Precast Concrete Valve Chamber', size: '1200x1200mm', unit: 'nos', boqQty: 22, executedQty: 8, isMissingItem: false, remarks: '' },
+      { id: 'BOQ-10', zone: 'Zone 03', scope: 'Drainage', activity: 'Catch Basin & Grating', size: '600x600mm', unit: 'nos', boqQty: 30, executedQty: 11, isMissingItem: false, remarks: '' },
+      { id: 'BOQ-11', zone: 'Pump Station', scope: 'Mechanical & Piping', activity: 'Booster Header & Gate Valves', size: '200mm', unit: 'nos', boqQty: 12, executedQty: 4, isMissingItem: false, remarks: 'Hydro-test pending' }
+    ];
+
+    function getTodayISO() { const now = new Date(); const offsetMs = now.getTimezoneOffset() * 60000; return new Date(now.getTime() - offsetMs).toISOString().slice(0, 10); }
+    function getOffsetDateISO(daysDelta) { const d = new Date(); d.setDate(d.getDate() + daysDelta); const offsetMs = d.getTimezoneOffset() * 60000; return new Date(d.getTime() - offsetMs).toISOString().slice(0, 10); }
+
+    const DEFAULT_HISTORY = [
+      { id: 'ENT-INIT-1', date: getOffsetDateISO(-1), submittedAt: new Date(Date.now() - 86400000).toISOString(), supervisor: 'Khalid Al-Harbi', zone: 'Zone 01', scope: 'Main Line', activity: 'HDPE Mainline Pipe Laying', size: '160mm PN10', unit: 'meter', todayQty: 140, isMissingActivity: false, manpower: { foreman: 1, labor: 8, flagman: 1, electrician: 0, plumber: 2, technician: 1, other: 0 }, equipment: { excavator: 1, dozer: 0, backhoe: 0, loader: 0, roller: 0, grader: 0, dumpTruck: 0, waterTanker: 0, crane: 0, generator: 1, other: 0 }, equipmentCount: 2, equipmentDetails: '1 Excavator, 1 Generator/Welding', remarks: 'Completed STA 0+200 to 0+340' },
+      { id: 'ENT-INIT-2', date: getOffsetDateISO(-1), submittedAt: new Date(Date.now() - 86400000 + 1800000).toISOString(), supervisor: 'Yousef Qahtani', zone: 'Zone 02', scope: 'Drainage', activity: 'Perforated Sub-Surface Drain', size: '110mm', unit: 'meter', todayQty: 95, isMissingActivity: false, manpower: { foreman: 1, labor: 6, flagman: 1, electrician: 0, plumber: 1, technician: 0, other: 0 }, equipment: { excavator: 0, dozer: 0, backhoe: 1, loader: 0, roller: 0, grader: 0, dumpTruck: 0, waterTanker: 0, crane: 0, generator: 0, other: 0 }, equipmentCount: 1, equipmentDetails: '1 Backhoe/JCB', remarks: 'Gravel surround placed' }
+    ];
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const IS_SUPERVISOR_ONLY_MODE =
+      urlParams.get('role') === 'supervisor' ||
+      window.__FORCE_SUPERVISOR_ONLY__ === true ||
+      (function(){ try { return localStorage.getItem('site_force_supervisor_only') === '1'; } catch { return false; } })();
+
+    /* ===================== STATE ===================== */
+    const state = {
+      boq: [], supervisors: [], dailyEntries: [], offlineQueue: [], drafts: {},
+      activeTab: 'supervisor', supName: '', supDate: getTodayISO(), supZone: '', supScope: '',
+      supSearch: '', engSubmissionDate: getTodayISO(), todayInputs: {},
+      supervisorUnlocked: false, reportAlreadySubmitted: false
+    };
+
+    /* ===================== HELPERS ===================== */
+    function escapeHtml(v) { return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+    function fmtNum(v) {
+      const n = Number(v || 0);
+      return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+    }
+    function splitMultiValueList(rawVal) {
+      if (Array.isArray(rawVal)) return Array.from(new Set(rawVal.map(v => String(v || '').trim()).filter(Boolean)));
+      return Array.from(new Set(String(rawVal || '').split(/[,;|/]+/).map(v => v.trim()).filter(Boolean)));
+    }
+    function normalizeSupervisorRecord(rawSup) {
+      const name = String(rawSup?.name || '').trim();
+      const zones = splitMultiValueList(rawSup?.zones || rawSup?.zone || '');
+      const scopes = splitMultiValueList(rawSup?.scopes || rawSup?.scope || '');
+      const zoneScopes = rawSup?.zoneScopes && typeof rawSup.zoneScopes === 'object' ? rawSup.zoneScopes : {};
+      return { name, zones, scopes, zoneScopes, phone: String(rawSup?.phone || '').trim(), passcode: String(rawSup?.passcode || rawSup?.password || rawSup?.pin || '').trim() };
+    }
+
+    function showToast(message, type = 'info') {
+      const banner = document.getElementById('toastBanner');
+      const card = document.getElementById('toastCard');
+      const msgEl = document.getElementById('toastMessage');
+      if (!banner || !card || !msgEl) return;
+      msgEl.textContent = message;
+      card.className = 'rounded-2xl px-4 py-3.5 shadow-xl border text-sm font-semibold flex items-start justify-between gap-3 ';
+      if (type === 'error') card.className += 'bg-rose-950 text-rose-100 border-rose-700';
+      else if (type === 'success') card.className += 'bg-emerald-950 text-emerald-100 border-emerald-700';
+      else card.className += 'bg-slate-900 text-white border-slate-700';
+      banner.classList.remove('hidden');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => banner.classList.add('hidden'), 4500);
+    }
+
+    function getActiveSupervisorRecord() { return state.supervisors.find(s => s.name === state.supName) || state.supervisors[0] || null; }
+    function getAssignedZonesForSupervisor(supRecord) {
+      if (!supRecord) return Array.from(new Set(state.boq.map(b => b.zone).filter(Boolean)));
+      if (Array.isArray(supRecord.zones) && supRecord.zones.length > 0) return supRecord.zones;
+      return Array.from(new Set(state.boq.map(b => b.zone).filter(Boolean)));
+    }
+    function getLinkedScopesForSupervisorAndZone(supRecord, selectedZone) {
+      const zoneBoqScopes = Array.from(new Set(state.boq.filter(item => !selectedZone || item.zone === selectedZone).map(item => item.scope).filter(Boolean)));
+      if (!supRecord) return zoneBoqScopes;
+      if (selectedZone && supRecord.zoneScopes && Array.isArray(supRecord.zoneScopes[selectedZone]) && supRecord.zoneScopes[selectedZone].length > 0) return supRecord.zoneScopes[selectedZone];
+      if (Array.isArray(supRecord.scopes) && supRecord.scopes.length > 0) {
+        if (zoneBoqScopes.length > 0) {
+          const matched = supRecord.scopes.filter(sc => zoneBoqScopes.some(zSc => zSc.toLowerCase() === sc.toLowerCase()));
+          if (matched.length > 0) return matched.map(sc => zoneBoqScopes.find(zSc => zSc.toLowerCase() === sc.toLowerCase()) || sc);
+        }
+        return supRecord.scopes;
+      }
+      return zoneBoqScopes;
+    }
+
+    function hasSubmittedReportFor(supName, dateStr) {
+      const queuedEntries = state.offlineQueue.flatMap(q => q.entries || []);
+      const allEntries = [...state.dailyEntries, ...queuedEntries];
+      return allEntries.some(e => String(e.supervisor) === String(supName) && String(e.date) === String(dateStr));
+    }
+
+    function getSubmissionInfoFor(supName, dateStr) {
+      const queuedBatches = state.offlineQueue.filter(q => String(q.supervisor) === String(supName) && String(q.date) === String(dateStr));
+      const directEntries = state.dailyEntries.filter(e => String(e.supervisor) === String(supName) && String(e.date) === String(dateStr));
+      if (directEntries.length === 0 && queuedBatches.length === 0) return null;
+      const stamps = [];
+      for (const e of directEntries) if (e.submittedAt) stamps.push(e.submittedAt);
+      for (const q of queuedBatches) if (q.queuedAt) stamps.push(q.queuedAt);
+      stamps.sort();
+      const firstIso = stamps[0] || null;
+      return {
+        submitted: true,
+        submittedAtIso: firstIso,
+        activitiesCount: directEntries.length + queuedBatches.reduce((a, q) => a + (q.entries || []).length, 0),
+        pendingSync: queuedBatches.length > 0
+      };
+    }
+
+    /* ===================== LOCK UI ===================== */
+    function updateSupervisorLockUI() {
+      const unlockedSection = document.getElementById('supervisorUnlockedSection');
+      const lockedOverlay = document.getElementById('supervisorLockedOverlay');
+      const workContent = document.getElementById('supervisorWorkContent');
+      const submittedBanner = document.getElementById('reportSubmittedBanner');
+      const passcodeStatus = document.getElementById('passcodeStatusMsg');
+      const passcodeInput = document.getElementById('supPasscodeInput');
+      const unlockBtn = document.getElementById('unlockSupervisorBtn');
+
+      state.reportAlreadySubmitted = hasSubmittedReportFor(state.supName, state.supDate);
+
+      if (state.supervisorUnlocked) {
+        unlockedSection?.classList.remove('hidden');
+        lockedOverlay?.classList.add('hidden');
+        if (passcodeStatus) { passcodeStatus.textContent = 'Unlocked — your zones & scopes are available.'; passcodeStatus.className = 'mt-1.5 text-xs font-semibold text-emerald-700'; }
+        if (passcodeInput) { passcodeInput.disabled = true; passcodeInput.classList.add('opacity-60'); }
+        if (unlockBtn) { unlockBtn.disabled = true; unlockBtn.textContent = 'Unlocked'; unlockBtn.classList.add('opacity-60', 'cursor-not-allowed'); }
+      } else {
+        unlockedSection?.classList.add('hidden');
+        lockedOverlay?.classList.remove('hidden');
+        if (passcodeStatus) { passcodeStatus.textContent = state.supName ? 'Enter passcode for ' + state.supName + ' and click Unlock.' : 'Select supervisor name first.'; passcodeStatus.className = 'mt-1.5 text-xs font-semibold text-slate-500'; }
+        if (passcodeInput) { passcodeInput.disabled = false; passcodeInput.classList.remove('opacity-60'); passcodeInput.value = ''; }
+        if (unlockBtn) { unlockBtn.disabled = false; unlockBtn.textContent = 'Unlock'; unlockBtn.classList.remove('opacity-60', 'cursor-not-allowed'); }
+      }
+
+      if (state.supervisorUnlocked && !state.reportAlreadySubmitted) { workContent?.classList.remove('hidden'); submittedBanner?.classList.add('hidden'); }
+      else if (state.supervisorUnlocked && state.reportAlreadySubmitted) { workContent?.classList.add('hidden'); submittedBanner?.classList.remove('hidden'); }
+      else { workContent?.classList.add('hidden'); submittedBanner?.classList.add('hidden'); }
+    }
+
+    function attemptUnlockSupervisor() {
+      const input = document.getElementById('supPasscodeInput');
+      const entered = String(input?.value || '').trim();
+      const activeSup = getActiveSupervisorRecord();
+      if (!activeSup) { showToast('Please select a supervisor name first.', 'error'); return; }
+      const expected = String(activeSup.passcode || '').trim();
+      if (!expected) { state.supervisorUnlocked = true; updateSupervisorLockUI(); loadDraftForSession(); renderSupervisorView(); showToast('No passcode set — unlocked.', 'info'); return; }
+      if (entered === expected) { state.supervisorUnlocked = true; updateSupervisorLockUI(); loadDraftForSession(); renderSupervisorView(); showToast('Passcode correct. Your zones & scopes are unlocked.', 'success'); }
+      else { state.supervisorUnlocked = false; updateSupervisorLockUI(); showToast('Incorrect passcode. Please try again.', 'error'); }
+    }
+
+    /* ===================== STORAGE ===================== */
+    function loadAllFromLocalPC() {
+      try { const rawBoq = localStorage.getItem(STORAGE_KEYS.BOQ); state.boq = rawBoq ? JSON.parse(rawBoq) : [...DEFAULT_BOQ]; if (!Array.isArray(state.boq) || state.boq.length === 0) state.boq = [...DEFAULT_BOQ]; } catch { state.boq = [...DEFAULT_BOQ]; }
+      try { const rawSup = localStorage.getItem(STORAGE_KEYS.SUPERVISORS); const parsedSup = rawSup ? JSON.parse(rawSup) : [...DEFAULT_SUPERVISORS]; state.supervisors = Array.isArray(parsedSup) && parsedSup.length > 0 ? parsedSup.map(normalizeSupervisorRecord).filter(s => s.name) : DEFAULT_SUPERVISORS.map(normalizeSupervisorRecord); } catch { state.supervisors = DEFAULT_SUPERVISORS.map(normalizeSupervisorRecord); }
+      try { const rawEntries = localStorage.getItem(STORAGE_KEYS.DAILY_ENTRIES); state.dailyEntries = rawEntries ? JSON.parse(rawEntries) : [...DEFAULT_HISTORY]; if (!Array.isArray(state.dailyEntries)) state.dailyEntries = [...DEFAULT_HISTORY]; } catch { state.dailyEntries = [...DEFAULT_HISTORY]; }
+      try { const rawQueue = localStorage.getItem(STORAGE_KEYS.OFFLINE_QUEUE); state.offlineQueue = rawQueue ? JSON.parse(rawQueue) : []; if (!Array.isArray(state.offlineQueue)) state.offlineQueue = []; } catch { state.offlineQueue = []; }
+      try { const rawDrafts = localStorage.getItem(STORAGE_KEYS.DRAFTS); state.drafts = rawDrafts && typeof JSON.parse(rawDrafts) === 'object' ? JSON.parse(rawDrafts) : {}; } catch { state.drafts = {}; }
+      const initialSup = state.supervisors[0] || null;
+      state.supName = initialSup?.name || 'Supervisor';
+      const assignedZones = getAssignedZonesForSupervisor(initialSup);
+      state.supZone = assignedZones[0] || '';
+      const linkedScopes = getLinkedScopesForSupervisorAndZone(initialSup, state.supZone);
+      state.supScope = linkedScopes[0] || '';
+    }
+
+    function persistAllToLocalPC() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.BOQ, JSON.stringify(state.boq));
+        localStorage.setItem(STORAGE_KEYS.SUPERVISORS, JSON.stringify(state.supervisors));
+        localStorage.setItem(STORAGE_KEYS.DAILY_ENTRIES, JSON.stringify(state.dailyEntries));
+        localStorage.setItem(STORAGE_KEYS.OFFLINE_QUEUE, JSON.stringify(state.offlineQueue));
+      } catch (err) { console.error('Local storage error:', err); }
+    }
+
+    /* ===================== SYNC (entries + BOQ + supervisors) ===================== */
+    function updateSyncBadges() {
+      const netBadge = document.getElementById('networkStatusBadge');
+      const queueBadge = document.getElementById('syncQueueBadge');
+      if (netBadge) {
+        if (navigator.onLine) { netBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-200 border border-emerald-400/30'; netBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400"></span>Online • Shared Server'; }
+        else { netBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-400/20 text-amber-200 border border-amber-300/30'; netBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-300"></span>Offline Mode • Saving Locally'; }
+      }
+      if (queueBadge) {
+        if (state.offlineQueue.length > 0) { queueBadge.classList.remove('hidden'); queueBadge.textContent = `${state.offlineQueue.length} Offline Report(s) Pending Sync`; }
+        else queueBadge.classList.add('hidden');
+      }
+    }
+
+    async function postEntriesToServer_(entries, queuedAt) {
+      if (!SYNC_CONFIG.backendUrl || SYNC_CONFIG.backendUrl.startsWith('PASTE_')) return { ok: false, error: 'backend_not_configured' };
+      try {
+        const res = await fetch(SYNC_CONFIG.backendUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ entries, queuedAt: queuedAt || new Date().toISOString() })
+        });
+        if (!res.ok) return { ok: false, error: 'http_' + res.status };
+        const json = await res.json();
+        return json.ok ? { ok: true, saved: json.saved } : { ok: false, error: json.error };
+      } catch (err) { return { ok: false, error: String(err) }; }
+    }
+
+    async function postBoqToServer_() {
+      if (!SYNC_CONFIG.backendUrl || SYNC_CONFIG.backendUrl.startsWith('PASTE_')) return { ok: false };
+      try {
+        const res = await fetch(SYNC_CONFIG.backendUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ type: 'boq', boq: state.boq, supervisors: state.supervisors })
+        });
+        if (!res.ok) return { ok: false };
+        const json = await res.json();
+        return json.ok ? { ok: true } : { ok: false, error: json.error };
+      } catch (err) { return { ok: false, error: String(err) }; }
+    }
+
+    async function syncOfflineQueueToLocalPC() {
+      if (!navigator.onLine || state.offlineQueue.length === 0) { updateSyncBadges(); return; }
+      const remaining = [];
+      let pushed = 0;
+      for (const batch of state.offlineQueue) {
+        const r = await postEntriesToServer_(batch.entries || [], batch.queuedAt);
+        if (r.ok) { state.dailyEntries.push(...(batch.entries || [])); pushed++; }
+        else remaining.push(batch);
+      }
+      state.offlineQueue = remaining;
+      persistAllToLocalPC();
+      updateSyncBadges();
+      if (pushed > 0) {
+        const notice = document.getElementById('offlineSyncNotice');
+        const txt = document.getElementById('offlineSyncNoticeText');
+        if (notice && txt) { txt.textContent = `${pushed} offline report batch(es) pushed to the shared server. The Planning Engineer will see them on next refresh.`; notice.classList.remove('hidden'); }
+        showToast(`Synced ${pushed} offline report(s) to the shared server.`, 'success');
+      }
+      if (remaining.length > 0) showToast(`${remaining.length} batch(es) still pending — will retry on next reconnect.`, 'error');
+      renderSupervisorView();
+      renderEngineerView();
+    }
+
+    async function pullRemoteEntries() {
+      if (!navigator.onLine) return;
+      if (!SYNC_CONFIG.backendUrl || SYNC_CONFIG.backendUrl.startsWith('PASTE_')) return;
+      try {
+        const url = SYNC_CONFIG.backendUrl + (SYNC_CONFIG.backendUrl.includes('?') ? '&' : '?') + 't=' + Date.now();
+        const res = await fetch(url);
+        if (!res.ok) return;
+        const json = await res.json();
+        if (!json.ok) return;
+
+        // Merge entries
+        if (Array.isArray(json.entries)) {
+          const byId = new Map(state.dailyEntries.map(e => [String(e.id), e]));
+          for (const remote of json.entries) byId.set(String(remote.id), remote);
+          state.dailyEntries = Array.from(byId.values());
+        }
+
+        // Merge BOQ + supervisors if returned
+        if (Array.isArray(json.boq) && json.boq.length > 0) {
+          state.boq = json.boq;
+        }
+        if (Array.isArray(json.supervisors) && json.supervisors.length > 0) {
+          state.supervisors = json.supervisors.map(normalizeSupervisorRecord).filter(s => s.name);
+          // Ensure supName still exists
+          if (!state.supervisors.some(s => s.name === state.supName)) {
+            state.supName = state.supervisors[0]?.name || '';
+            state.supZone = getAssignedZonesForSupervisor(state.supervisors[0])[0] || '';
+            state.supScope = getLinkedScopesForSupervisorAndZone(state.supervisors[0], state.supZone)[0] || '';
+          }
+        }
+
+        persistAllToLocalPC();
+        renderEngineerView();
+        renderSupervisorView();
+      } catch (err) { console.warn('pullRemoteEntries failed:', err); }
+    }
+
+const SHEET_NAME = 'Entries';
+const BOQ_SHEET = 'BOQ_Server';
+const SUP_SHEET = 'Supervisors_Server';
+
+function getSheet_(name) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(name);
+  if (!sheet) {
+    sheet = ss.insertSheet(name);
+    if (name === SHEET_NAME) {
+      sheet.appendRow(['id','date','supervisor','zone','scope','activity','size','unit',
+        'todayQty','isMissingActivity','manpower','equipment','equipmentCount',
+        'equipmentDetails','remarks','submittedAt','receivedAt']);
+    }
+  }
+  return sheet;
+}
+
+function doPost(e) {
+  try {
+    const payload = JSON.parse(e.postData.contents || '{}');
+
+    // Handle BOQ + Supervisors upload
+    if (payload.type === 'boq') {
+      const boqSheet = getSheet_(BOQ_SHEET);
+      boqSheet.clearContents();
+      boqSheet.getRange(1,1).setValue(JSON.stringify(payload.boq || []));
+      const supSheet = getSheet_(SUP_SHEET);
+      supSheet.clearContents();
+      supSheet.getRange(1,1).setValue(JSON.stringify(payload.supervisors || []));
+      return ContentService.createTextOutput(JSON.stringify({ ok: true, saved: 'boq' })).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // Handle daily entries
+    const entries = Array.isArray(payload.entries) ? payload.entries : [];
+    const sheet = getSheet_(SHEET_NAME);
+    const receivedAt = new Date().toISOString();
