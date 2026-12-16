@@ -619,7 +619,10 @@
     ];
 
     const urlParams = new URLSearchParams(window.location.search);
-    const IS_SUPERVISOR_ONLY_MODE = urlParams.get('role') === 'supervisor' || window.__FORCE_SUPERVISOR_ONLY__ === true;
+    const IS_SUPERVISOR_ONLY_MODE =
+  urlParams.get('role') === 'supervisor' ||
+  window.__FORCE_SUPERVISOR_ONLY__ === true ||
+  localStorage.getItem('site_force_supervisor_only') === '1';
 
     /* ===================== STATE ===================== */
     const state = {
@@ -1566,24 +1569,31 @@
     }
 
     function exportOfflineSupervisorHtml() {
-      try {
-        const html = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
-        const patched = html.replace('<head>', '<head><script>window.__FORCE_SUPERVISOR_ONLY__ = true;<\/script>');
-        const blob = new Blob([patched], { type: 'text/html' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'Supervisor_Tracker.html';
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-        showToast('Supervisor-only HTML file downloaded.', 'success');
-      } catch (err) {
-        console.error('Export supervisor HTML error:', err);
-        showToast('Could not export supervisor HTML.', 'error');
-      }
-    }
+  try {
+    // Force supervisor flag to be saved into the exported file itself
+    const originalHtml = document.documentElement.outerHTML;
+    const marker = '<!-- FORCE_SUPERVISOR_ONLY -->';
+    const inject = `<head>\n<script>window.__FORCE_SUPERVISOR_ONLY__ = true; localStorage.setItem('site_force_supervisor_only','1');</script>`;
+
+    const fullDoc = `<!DOCTYPE html>\n<html lang="en">\n${originalHtml
+      .replace('<head>', inject)
+      .replace('<html lang="en">', '')}`;
+
+    const blob = new Blob([fullDoc], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'Supervisor_Tracker.html';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast('Supervisor-only file downloaded. It will always open in Supervisor mode.', 'success');
+  } catch (err) {
+    console.error('Export supervisor HTML error:', err);
+    showToast('Could not export supervisor HTML.', 'error');
+  }
+}
 
     /* ===================== EVENT LISTENERS ===================== */
     function initEventListeners() {
@@ -1691,13 +1701,15 @@
 
     /* ===================== SUPERVISOR-ONLY MODE ===================== */
     function applySupervisorOnlyMode() {
-      if (!IS_SUPERVISOR_ONLY_MODE) return;
-      const roleNav = document.getElementById('roleNavContainer');
-      const engBtn = document.getElementById('tabEngineerBtn');
-      if (engBtn) engBtn.classList.add('hidden');
-      if (roleNav) roleNav.classList.add('hidden');
-      switchTab('supervisor');
-    }
+  if (!IS_SUPERVISOR_ONLY_MODE) return;
+  const roleNav = document.getElementById('roleNavContainer');
+  const engBtn = document.getElementById('tabEngineerBtn');
+  const engView = document.getElementById('engineerView');
+  if (engBtn) engBtn.style.display = 'none';
+  if (roleNav) roleNav.style.display = 'none';
+  if (engView) engView.classList.add('hidden');
+  switchTab('supervisor');
+}
 
     /* ===================== GLOBAL EVENTS ===================== */
     window.addEventListener('online', () => { updateSyncBadges(); syncOfflineQueueToLocalPC(); pullRemoteEntries(); });
