@@ -21,7 +21,11 @@
   <link rel="icon" type="image/png" href="./icon-192.png" />
 
   <script>
-    try { if (localStorage.getItem('site_force_supervisor_only') === '1') window.__FORCE_SUPERVISOR_ONLY__ = true; } catch (e) {}
+    try {
+      if (localStorage.getItem('site_force_supervisor_only') === '1') {
+        window.__FORCE_SUPERVISOR_ONLY__ = true;
+      }
+    } catch (e) {}
   </script>
 
   <style>
@@ -637,10 +641,7 @@
 
     /* ===================== HELPERS ===================== */
     function escapeHtml(v) { return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
-    function fmtNum(v) {
-      const n = Number(v || 0);
-      return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
-    }
+    function fmtNum(v) { const n = Number(v || 0); return n.toLocaleString(undefined, { maximumFractionDigits: 2 }); }
     function splitMultiValueList(rawVal) {
       if (Array.isArray(rawVal)) return Array.from(new Set(rawVal.map(v => String(v || '').trim()).filter(Boolean)));
       return Array.from(new Set(String(rawVal || '').split(/[,;|/]+/).map(v => v.trim()).filter(Boolean)));
@@ -858,9 +859,7 @@
           state.dailyEntries = Array.from(byId.values());
         }
 
-        if (Array.isArray(json.boq) && json.boq.length > 0) {
-          state.boq = json.boq;
-        }
+        if (Array.isArray(json.boq) && json.boq.length > 0) state.boq = json.boq;
         if (Array.isArray(json.supervisors) && json.supervisors.length > 0) {
           state.supervisors = json.supervisors.map(normalizeSupervisorRecord).filter(s => s.name);
           if (!state.supervisors.some(s => s.name === state.supName)) {
@@ -1591,9 +1590,11 @@
     function exportOfflineSupervisorHtml() {
       try {
         const originalHtml = document.documentElement.outerHTML;
-        const inject = `<head>\n<script>window.__FORCE_SUPERVISOR_ONLY__ = true; localStorage.setItem('site_force_supervisor_only','1');</script>`;
+        const openTag = '<scr' + 'ipt>';
+        const closeTag = '</scr' + 'ipt>';
+        const inject = '<head>\n' + openTag + 'window.__FORCE_SUPERVISOR_ONLY__ = true; localStorage.setItem("site_force_supervisor_only","1");' + closeTag;
         const patched = originalHtml.replace('<head>', inject);
-        const fullDoc = `<!DOCTYPE html>\n<html lang="en">\n${patched}`;
+        const fullDoc = '<!DOCTYPE html>\n<html lang="en">\n' + patched;
         const blob = new Blob([fullDoc], { type: 'text/html;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
