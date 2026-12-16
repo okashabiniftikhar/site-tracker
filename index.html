@@ -450,6 +450,7 @@
       backendUrl: 'https://script.google.com/macros/s/AKfycbwX-viPUDr6AnMyg2XbbH7O1dcBZ5yv_uwdq6TOOUOrUat1g0JG4Kvg2odK_m6h7-8Q/exec',
       autoPullIntervalMs: 30000
     };
+    const ENGINEER_PASSCODE = 'ENG-2026';  
 
     const I18N = {
       en: {
@@ -856,22 +857,35 @@
     }
 
     function switchTab(tabName) {
-      if (IS_SUPERVISOR_ONLY_MODE && tabName === 'engineer') return;
-      state.activeTab = tabName;
-      const supView = document.getElementById('supervisorView'); const engView = document.getElementById('engineerView');
-      const supBtn = document.getElementById('tabSupervisorBtn'); const engBtn = document.getElementById('tabEngineerBtn');
-      if (tabName === 'supervisor') {
-        supView?.classList.remove('hidden'); engView?.classList.add('hidden');
-        if (supBtn) supBtn.className = 'px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all bg-amber-400 text-slate-950 shadow cursor-pointer';
-        if (engBtn) engBtn.className = 'px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all text-slate-300 hover:text-white cursor-pointer';
-        renderSupervisorView();
-      } else {
-        engView?.classList.remove('hidden'); supView?.classList.add('hidden');
-        if (engBtn) engBtn.className = 'px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all bg-amber-400 text-slate-950 shadow cursor-pointer';
-        if (supBtn) supBtn.className = 'px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all text-slate-300 hover:text-white cursor-pointer';
-        renderEngineerView();
+  if (IS_SUPERVISOR_ONLY_MODE && tabName === 'engineer') return;
+  if (tabName === 'engineer') {
+    const ok = sessionStorage.getItem('eng_unlocked') === '1';
+    if (!ok) {
+      const input = prompt('Enter Planning Engineer passcode:');
+      if (input !== ENGINEER_PASSCODE) {
+        showToast('Wrong engineer passcode.', 'error');
+        return;
       }
+      sessionStorage.setItem('eng_unlocked', '1');
     }
+  }
+  state.activeTab = tabName;
+  const supView = document.getElementById('supervisorView');
+  const engView = document.getElementById('engineerView');
+  const supBtn = document.getElementById('tabSupervisorBtn');
+  const engBtn = document.getElementById('tabEngineerBtn');
+  if (tabName === 'supervisor') {
+    supView?.classList.remove('hidden'); engView?.classList.add('hidden');
+    if (supBtn) supBtn.className = 'px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all bg-amber-400 text-slate-950 shadow cursor-pointer';
+    if (engBtn) engBtn.className = 'px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all text-slate-300 hover:text-white cursor-pointer';
+    renderSupervisorView();
+  } else {
+    engView?.classList.remove('hidden'); supView?.classList.add('hidden');
+    if (engBtn) engBtn.className = 'px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all bg-amber-400 text-slate-950 shadow cursor-pointer';
+    if (supBtn) supBtn.className = 'px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all text-slate-300 hover:text-white cursor-pointer';
+    renderEngineerView();
+  }
+}
 
     function populateSupervisorSelectors() {
       const nameSelect = document.getElementById('supNameSelect'); const dateInput = document.getElementById('supDateInput');
