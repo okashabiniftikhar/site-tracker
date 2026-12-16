@@ -20,7 +20,6 @@
   <link rel="apple-touch-icon" href="./icon-192.png" />
   <link rel="icon" type="image/png" href="./icon-192.png" />
 
-  <!-- Force supervisor-only mode if previously set -->
   <script>
     try { if (localStorage.getItem('site_force_supervisor_only') === '1') window.__FORCE_SUPERVISOR_ONLY__ = true; } catch (e) {}
   </script>
@@ -456,7 +455,6 @@
 
     const LANG_STORAGE_KEY = 'site_pc_lang_v1';
 
-    // Apps Script URL is already embedded below
     const SYNC_CONFIG = {
       backendUrl: 'https://script.google.com/macros/s/AKfycbwX-viPUDr6AnMyg2XbbH7O1dcBZ5yv_uwdq6TOOUOrUat1g0JG4Kvg2odK_m6h7-8Q/exec',
       autoPullIntervalMs: 30000
@@ -932,24 +930,12 @@
       const draft = state.drafts[getDraftKey()];
       const mp = draft?.manpower || { foreman: 0, labor: 0, flagman: 0, electrician: 0, plumber: 0, technician: 0, other: 0 };
       const eq = draft?.equipment || { excavator: 0, dozer: 0, backhoe: 0, loader: 0, roller: 0, grader: 0, dumpTruck: 0, waterTanker: 0, crane: 0, generator: 0, other: 0 };
-      document.getElementById('mpForeman').value = mp.foreman ?? 0;
-      document.getElementById('mpLabor').value = mp.labor ?? 0;
-      document.getElementById('mpFlagman').value = mp.flagman ?? 0;
-      document.getElementById('mpElectrician').value = mp.electrician ?? 0;
-      document.getElementById('mpPlumber').value = mp.plumber ?? 0;
-      document.getElementById('mpTechnician').value = mp.technician ?? 0;
-      document.getElementById('mpOther').value = mp.other ?? 0;
-      document.getElementById('eqExcavator').value = eq.excavator ?? 0;
-      document.getElementById('eqDozer').value = eq.dozer ?? 0;
-      document.getElementById('eqBackhoe').value = eq.backhoe ?? 0;
-      document.getElementById('eqLoader').value = eq.loader ?? 0;
-      document.getElementById('eqRoller').value = eq.roller ?? 0;
-      document.getElementById('eqGrader').value = eq.grader ?? 0;
-      document.getElementById('eqDumpTruck').value = eq.dumpTruck ?? 0;
-      document.getElementById('eqWaterTanker').value = eq.waterTanker ?? 0;
-      document.getElementById('eqCrane').value = eq.crane ?? 0;
-      document.getElementById('eqGenerator').value = eq.generator ?? 0;
-      document.getElementById('eqOther').value = eq.other ?? 0;
+      const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v ?? 0; };
+      setVal('mpForeman', mp.foreman); setVal('mpLabor', mp.labor); setVal('mpFlagman', mp.flagman);
+      setVal('mpElectrician', mp.electrician); setVal('mpPlumber', mp.plumber); setVal('mpTechnician', mp.technician); setVal('mpOther', mp.other);
+      setVal('eqExcavator', eq.excavator); setVal('eqDozer', eq.dozer); setVal('eqBackhoe', eq.backhoe); setVal('eqLoader', eq.loader);
+      setVal('eqRoller', eq.roller); setVal('eqGrader', eq.grader); setVal('eqDumpTruck', eq.dumpTruck); setVal('eqWaterTanker', eq.waterTanker);
+      setVal('eqCrane', eq.crane); setVal('eqGenerator', eq.generator); setVal('eqOther', eq.other);
       state.todayInputs = { ...(draft?.todayInputs || {}) };
       updateResourceBadges();
     }
