@@ -471,6 +471,23 @@
     </div>
   </div>
 
+  <div id="engineerLockModal" class="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-sm w-full overflow-hidden">
+      <div class="p-5 bg-slate-900 text-white">
+        <h3 class="text-base font-bold">Planning Engineer Access</h3>
+        <p class="text-xs text-slate-300 mt-0.5">Enter the Planning Engineer passcode to open this tab.</p>
+      </div>
+      <div class="p-5 space-y-3">
+        <input id="engPasscodeInput" type="password" maxlength="16" placeholder="Planning Engineer passcode" autocomplete="off" class="w-full rounded-xl border border-amber-300 bg-amber-50/50 px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:bg-white focus:border-amber-500 focus:outline-none" />
+        <p id="engPasscodeMsg" class="text-xs font-semibold text-slate-500"></p>
+        <div class="flex gap-2">
+          <button id="engUnlockBtn" type="button" class="flex-1 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-950 font-bold text-sm shadow transition cursor-pointer">Unlock</button>
+          <button id="engCancelBtn" type="button" class="px-4 py-2.5 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-sm transition cursor-pointer">Cancel</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script>
     const STORAGE_KEYS = {
       BOQ: 'site_pc_master_boq_v6',
@@ -481,6 +498,7 @@
       DELAYS: 'site_pc_delays_v1'
     };
     const LANG_STORAGE_KEY = 'site_pc_lang_v1';
+    const ENGINEER_PASSCODE = '5678';
     const SYNC_CONFIG = {
       backendUrl: 'https://script.google.com/macros/s/AKfycbwX-viPUDr6AnMyg2XbbH7O1dcBZ5yv_uwdq6TOOUOrUat1g0JG4Kvg2odK_m6h7-8Q/exec',
       autoPullIntervalMs: 30000
@@ -625,7 +643,7 @@
       boq: [], supervisors: [], dailyEntries: [], delays: [], offlineQueue: [], drafts: {},
       activeTab: 'supervisor', supName: '', supDate: getTodayISO(), supZone: '', supScope: '',
       supSearch: '', engSubmissionDate: getTodayISO(), todayInputs: {},
-      supervisorUnlocked: false, reportAlreadySubmitted: false
+      supervisorUnlocked: false, reportAlreadySubmitted: false, engineerUnlocked: false
     };
 
     function escapeHtml(v) { return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
@@ -899,6 +917,15 @@
 
     function switchTab(tabName) {
       if (IS_SUPERVISOR_ONLY_MODE && tabName === 'engineer') return;
+      if (tabName === 'engineer' && !state.engineerUnlocked) {
+        const modal = document.getElementById('engineerLockModal');
+        if (modal) modal.classList.remove('hidden');
+        const input = document.getElementById('engPasscodeInput');
+        const msg = document.getElementById('engPasscodeMsg');
+        if (input) { input.value = ''; input.focus(); }
+        if (msg) msg.textContent = '';
+        return;
+      }
       state.activeTab = tabName;
       const supView = document.getElementById('supervisorView'); const engView = document.getElementById('engineerView');
       const supBtn = document.getElementById('tabSupervisorBtn'); const engBtn = document.getElementById('tabEngineerBtn');
@@ -1408,6 +1435,25 @@
       document.getElementById('langArBtn')?.addEventListener('click', () => setLanguage('ar'));
       document.getElementById('supDelaySaveBtn')?.addEventListener('click', submitDelayReport);
       document.getElementById('supDelayInput')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') submitDelayReport(); });
+
+      const engUnlockBtn = document.getElementById('engUnlockBtn');
+      const engCancelBtn = document.getElementById('engCancelBtn');
+      const engPasscodeInput = document.getElementById('engPasscodeInput');
+      const tryUnlockEngineer = () => {
+        const entered = String(engPasscodeInput?.value || '').trim();
+        const msg = document.getElementById('engPasscodeMsg');
+        if (entered === ENGINEER_PASSCODE) {
+          state.engineerUnlocked = true;
+          document.getElementById('engineerLockModal')?.classList.add('hidden');
+          switchTab('engineer');
+        } else {
+          if (msg) { msg.textContent = 'Incorrect passcode.'; msg.className = 'text-xs font-semibold text-rose-700'; }
+        }
+      };
+      engUnlockBtn?.addEventListener('click', tryUnlockEngineer);
+      engPasscodeInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') tryUnlockEngineer(); });
+      engCancelBtn?.addEventListener('click', () => { document.getElementById('engineerLockModal')?.classList.add('hidden'); });
+
       document.getElementById('supNameSelect')?.addEventListener('change', (e) => {
         state.supName = e.target.value; state.supervisorUnlocked = false;
         const activeSup = getActiveSupervisorRecord(); const zones = getAssignedZonesForSupervisor(activeSup); state.supZone = zones[0] || '';
@@ -1488,6 +1534,9 @@
       initEventListeners();
       updateSyncBadges();
       applySupervisorOnlyMode();
+      if (!IS_SUPERVISOR_ONLY_MODE) {
+        document.getElementById('engineerLockModal')?.classList.add('hidden');
+      }
       switchTab(state.activeTab);
       updateSupervisorLockUI();
       renderSupervisorView();
