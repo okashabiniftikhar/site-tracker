@@ -277,6 +277,20 @@
           <button id="submitDailyReportBtn" type="button" data-i18n="btnSubmitReport" class="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold text-sm shadow transition cursor-pointer self-start sm:self-auto">Submit Daily Report</button>
         </div>
 
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-6">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 class="text-base sm:text-lg font-bold text-slate-900">Report a Delay</h3>
+              <p class="text-xs sm:text-sm text-slate-500">Write anything that is delaying your work today.</p>
+            </div>
+            <span id="supDelayTodayBadge" class="text-xs font-bold text-rose-700 bg-rose-50 px-2.5 py-1 rounded-full">0 today</span>
+          </div>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input id="supDelayInput" type="text" placeholder="e.g., Cement bags not delivered, waiting since morning..." class="flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:bg-white focus:border-rose-500 focus:outline-none" />
+            <button id="supDelaySaveBtn" type="button" class="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm shadow transition cursor-pointer whitespace-nowrap">Submit Delay</button>
+          </div>
+        </div>
+
         <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
           <div class="p-4 sm:p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
@@ -390,6 +404,26 @@
           </table>
         </div>
       </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="p-4 sm:p-6 border-b border-slate-100">
+          <h3 class="text-base sm:text-lg font-bold text-slate-900">Reported Delays</h3>
+          <p class="text-xs sm:text-sm text-slate-500 mt-0.5">All delays reported by supervisors — newest first.</p>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="min-w-full divide-y divide-slate-200 text-sm">
+            <thead class="bg-slate-900 text-white text-xs uppercase tracking-wider">
+              <tr>
+                <th class="px-4 py-3 text-left font-bold">Date</th>
+                <th class="px-4 py-3 text-left font-bold">Time</th>
+                <th class="px-4 py-3 text-left font-bold">Supervisor</th>
+                <th class="px-4 py-3 text-left font-bold">Delay</th>
+              </tr>
+            </thead>
+            <tbody id="engDelayListBody" class="divide-y divide-slate-100 bg-white"></tbody>
+          </table>
+        </div>
+      </div>
     </section>
   </main>
 
@@ -443,14 +477,14 @@
       SUPERVISORS: 'site_pc_supervisors_v6',
       DAILY_ENTRIES: 'site_pc_daily_entries_v6',
       OFFLINE_QUEUE: 'site_pc_offline_queue_v6',
-      DRAFTS: 'site_pc_drafts_v6'
+      DRAFTS: 'site_pc_drafts_v6',
+      DELAYS: 'site_pc_delays_v1'
     };
     const LANG_STORAGE_KEY = 'site_pc_lang_v1';
     const SYNC_CONFIG = {
       backendUrl: 'https://script.google.com/macros/s/AKfycbwX-viPUDr6AnMyg2XbbH7O1dcBZ5yv_uwdq6TOOUOrUat1g0JG4Kvg2odK_m6h7-8Q/exec',
       autoPullIntervalMs: 30000
     };
-    const ENGINEER_PASSCODE = 'ENG-2026';  
 
     const I18N = {
       en: {
@@ -588,7 +622,7 @@
     const IS_SUPERVISOR_ONLY_MODE = urlParams.get('role') === 'supervisor' || window.__FORCE_SUPERVISOR_ONLY__ === true || (function(){ try { return localStorage.getItem('site_force_supervisor_only') === '1'; } catch { return false; } })();
 
     const state = {
-      boq: [], supervisors: [], dailyEntries: [], offlineQueue: [], drafts: {},
+      boq: [], supervisors: [], dailyEntries: [], delays: [], offlineQueue: [], drafts: {},
       activeTab: 'supervisor', supName: '', supDate: getTodayISO(), supZone: '', supScope: '',
       supSearch: '', engSubmissionDate: getTodayISO(), todayInputs: {},
       supervisorUnlocked: false, reportAlreadySubmitted: false
@@ -697,6 +731,7 @@
       try { const rawEntries = localStorage.getItem(STORAGE_KEYS.DAILY_ENTRIES); state.dailyEntries = rawEntries ? JSON.parse(rawEntries) : [...DEFAULT_HISTORY]; if (!Array.isArray(state.dailyEntries)) state.dailyEntries = [...DEFAULT_HISTORY]; } catch { state.dailyEntries = [...DEFAULT_HISTORY]; }
       try { const rawQueue = localStorage.getItem(STORAGE_KEYS.OFFLINE_QUEUE); state.offlineQueue = rawQueue ? JSON.parse(rawQueue) : []; if (!Array.isArray(state.offlineQueue)) state.offlineQueue = []; } catch { state.offlineQueue = []; }
       try { const rawDrafts = localStorage.getItem(STORAGE_KEYS.DRAFTS); state.drafts = rawDrafts && typeof JSON.parse(rawDrafts) === 'object' ? JSON.parse(rawDrafts) : {}; } catch { state.drafts = {}; }
+      try { const rawDelays = localStorage.getItem(STORAGE_KEYS.DELAYS); state.delays = rawDelays ? JSON.parse(rawDelays) : []; if (!Array.isArray(state.delays)) state.delays = []; } catch { state.delays = []; }
       const initialSup = state.supervisors[0] || null;
       state.supName = initialSup?.name || 'Supervisor';
       const assignedZones = getAssignedZonesForSupervisor(initialSup);
@@ -710,6 +745,7 @@
         localStorage.setItem(STORAGE_KEYS.SUPERVISORS, JSON.stringify(state.supervisors));
         localStorage.setItem(STORAGE_KEYS.DAILY_ENTRIES, JSON.stringify(state.dailyEntries));
         localStorage.setItem(STORAGE_KEYS.OFFLINE_QUEUE, JSON.stringify(state.offlineQueue));
+        localStorage.setItem(STORAGE_KEYS.DELAYS, JSON.stringify(state.delays));
       } catch (err) { console.error('Local storage error:', err); }
     }
 
@@ -773,6 +809,11 @@
           const byId = new Map(state.dailyEntries.map(e => [String(e.id), e]));
           for (const remote of json.entries) byId.set(String(remote.id), remote);
           state.dailyEntries = Array.from(byId.values());
+        }
+        if (Array.isArray(json.delays)) {
+          const dbyId = new Map(state.delays.map(d => [String(d.id), d]));
+          for (const remote of json.delays) dbyId.set(String(remote.id), remote);
+          state.delays = Array.from(dbyId.values());
         }
         if (Array.isArray(json.boq) && json.boq.length > 0) state.boq = json.boq;
         if (Array.isArray(json.supervisors) && json.supervisors.length > 0) {
@@ -857,35 +898,22 @@
     }
 
     function switchTab(tabName) {
-  if (IS_SUPERVISOR_ONLY_MODE && tabName === 'engineer') return;
-  if (tabName === 'engineer') {
-    const ok = sessionStorage.getItem('eng_unlocked') === '1';
-    if (!ok) {
-      const input = prompt('Enter Planning Engineer passcode:');
-      if (input !== ENGINEER_PASSCODE) {
-        showToast('Wrong engineer passcode.', 'error');
-        return;
+      if (IS_SUPERVISOR_ONLY_MODE && tabName === 'engineer') return;
+      state.activeTab = tabName;
+      const supView = document.getElementById('supervisorView'); const engView = document.getElementById('engineerView');
+      const supBtn = document.getElementById('tabSupervisorBtn'); const engBtn = document.getElementById('tabEngineerBtn');
+      if (tabName === 'supervisor') {
+        supView?.classList.remove('hidden'); engView?.classList.add('hidden');
+        if (supBtn) supBtn.className = 'px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all bg-amber-400 text-slate-950 shadow cursor-pointer';
+        if (engBtn) engBtn.className = 'px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all text-slate-300 hover:text-white cursor-pointer';
+        renderSupervisorView();
+      } else {
+        engView?.classList.remove('hidden'); supView?.classList.add('hidden');
+        if (engBtn) engBtn.className = 'px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all bg-amber-400 text-slate-950 shadow cursor-pointer';
+        if (supBtn) supBtn.className = 'px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all text-slate-300 hover:text-white cursor-pointer';
+        renderEngineerView();
       }
-      sessionStorage.setItem('eng_unlocked', '1');
     }
-  }
-  state.activeTab = tabName;
-  const supView = document.getElementById('supervisorView');
-  const engView = document.getElementById('engineerView');
-  const supBtn = document.getElementById('tabSupervisorBtn');
-  const engBtn = document.getElementById('tabEngineerBtn');
-  if (tabName === 'supervisor') {
-    supView?.classList.remove('hidden'); engView?.classList.add('hidden');
-    if (supBtn) supBtn.className = 'px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all bg-amber-400 text-slate-950 shadow cursor-pointer';
-    if (engBtn) engBtn.className = 'px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all text-slate-300 hover:text-white cursor-pointer';
-    renderSupervisorView();
-  } else {
-    engView?.classList.remove('hidden'); supView?.classList.add('hidden');
-    if (engBtn) engBtn.className = 'px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all bg-amber-400 text-slate-950 shadow cursor-pointer';
-    if (supBtn) supBtn.className = 'px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all text-slate-300 hover:text-white cursor-pointer';
-    renderEngineerView();
-  }
-}
 
     function populateSupervisorSelectors() {
       const nameSelect = document.getElementById('supNameSelect'); const dateInput = document.getElementById('supDateInput');
@@ -952,6 +980,7 @@
       const tbody = document.getElementById('supBoqTableBody'); const badge = document.getElementById('supBoqCountBadge'); const label = document.getElementById('activeZoneScopeLabel');
       if (badge) badge.textContent = `${rows.length} ${rows.length === 1 ? 'activity' : 'activities'}`;
       if (label) label.textContent = `Supervisor: ${state.supName} • Zone: ${state.supZone || 'No Zone Selected'} • Scope: ${state.supScope || 'No Scope Selected'} (${state.supDate})`;
+      updateSupDelayBadge();
       if (!tbody) return;
       if (rows.length === 0) { tbody.innerHTML = `<tr><td colspan="11" class="px-4 py-8 text-center text-slate-500 font-medium">No BOQ activities found for <span class="font-bold text-slate-700">${escapeHtml(state.supZone || 'selected zone')}</span> &rarr; <span class="font-bold text-slate-700">${escapeHtml(state.supScope || 'selected scope')}</span>. Click "+ Add Missing Activity" if this work is not in the BOQ yet.</td></tr>`; return; }
       tbody.innerHTML = rows.map(item => {
@@ -1144,7 +1173,25 @@
         </tr>`;
       }).join('');
     }
-    function renderEngineerView() { renderEngineerSupervisorsTable(); renderEngineerSubmissionTable(); }
+    function renderEngineerDelays() {
+      const tbody = document.getElementById('engDelayListBody');
+      if (!tbody) return;
+      const list = [...state.delays].sort((a,b) =>
+        String(b.date || '').localeCompare(String(a.date || '')) ||
+        String(b.time || '').localeCompare(String(a.time || ''))
+      );
+      if (list.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="4" class="px-4 py-6 text-center text-slate-500 font-medium">No delays reported yet.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = list.slice(0, 100).map(d => `<tr class="hover:bg-slate-50">
+        <td class="px-4 py-3 font-semibold text-slate-800 whitespace-nowrap">${escapeHtml(d.date || '')}</td>
+        <td class="px-4 py-3 text-slate-600 whitespace-nowrap">${escapeHtml(d.time || '')}</td>
+        <td class="px-4 py-3 font-semibold text-slate-900 whitespace-nowrap">${escapeHtml(d.supervisor || '')}</td>
+        <td class="px-4 py-3 text-slate-800">${escapeHtml(d.text || '')}</td>
+      </tr>`).join('');
+    }
+    function renderEngineerView() { renderEngineerSupervisorsTable(); renderEngineerSubmissionTable(); renderEngineerDelays(); }
 
     function normalizeSheetRow(row) {
       const out = {};
@@ -1242,15 +1289,17 @@
         XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(dailySheet), 'Daily_Entry');
         const supSheet = state.supervisors.map(s => ({ Supervisor_Name: s.name, Assigned_Zones: (s.zones || []).join(', '), Assigned_Scopes: (s.scopes || []).join(', '), Passcode: s.passcode || '', Phone: s.phone || '' }));
         XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(supSheet), 'Supervisors');
+        const delaySheet = state.delays.map(d => ({ Date: d.date || '', Time: d.time || '', Supervisor: d.supervisor || '', Delay: d.text || '' }));
+        if (delaySheet.length > 0) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(delaySheet), 'Delays');
         const totalBoq = state.boq.reduce((a,b) => a + Number(b.boqQty||0), 0); const totalExec = state.boq.reduce((a,b) => a + Number(b.executedQty||0), 0); const totalRem = Math.max(0, totalBoq - totalExec);
-        const summarySheet = [ { Metric: 'Total BOQ Items', Value: state.boq.length }, { Metric: 'Total Supervisors', Value: state.supervisors.length }, { Metric: 'Total Daily Entries', Value: state.dailyEntries.length }, { Metric: 'Total BOQ Quantity', Value: totalBoq }, { Metric: 'Total Executed Quantity', Value: totalExec }, { Metric: 'Total Remaining Quantity', Value: totalRem }, { Metric: 'Overall Progress %', Value: totalBoq > 0 ? ((totalExec / totalBoq) * 100).toFixed(2) + '%' : '0%' }, { Metric: 'Report Generated', Value: new Date().toLocaleString() } ];
+        const summarySheet = [ { Metric: 'Total BOQ Items', Value: state.boq.length }, { Metric: 'Total Supervisors', Value: state.supervisors.length }, { Metric: 'Total Daily Entries', Value: state.dailyEntries.length }, { Metric: 'Total Delays', Value: state.delays.length }, { Metric: 'Total BOQ Quantity', Value: totalBoq }, { Metric: 'Total Executed Quantity', Value: totalExec }, { Metric: 'Total Remaining Quantity', Value: totalRem }, { Metric: 'Overall Progress %', Value: totalBoq > 0 ? ((totalExec / totalBoq) * 100).toFixed(2) + '%' : '0%' }, { Metric: 'Report Generated', Value: new Date().toLocaleString() } ];
         XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summarySheet), 'Summary_For_You');
         const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
         const blob = new Blob([wbout], { type: 'application/octet-stream' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a'); a.href = url; a.download = `Site_Daily_Update_${getTodayISO()}.xlsx`;
         document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
-        showToast('Excel workbook downloaded with all 4 sheets.', 'success');
+        showToast('Excel workbook downloaded with all sheets including Delays.', 'success');
       } catch (err) { console.error('Excel export error:', err); showToast('Could not export Excel file.', 'error'); }
     }
 
@@ -1303,11 +1352,62 @@
       } catch (err) { console.error('Export supervisor HTML error:', err); showToast('Could not export supervisor HTML.', 'error'); }
     }
 
+    async function submitDelayReport() {
+      const input = document.getElementById('supDelayInput');
+      const text = String(input?.value || '').trim();
+      if (!text) { showToast('Please write what is delaying your work.', 'error'); return; }
+
+      const now = new Date();
+      const delay = {
+        id: `DEL-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        date: state.supDate,
+        time: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        supervisor: state.supName,
+        text
+      };
+
+      state.delays.unshift(delay);
+      persistAllToLocalPC();
+
+      try {
+        if (SYNC_CONFIG.backendUrl && !SYNC_CONFIG.backendUrl.startsWith('PASTE_')) {
+          const res = await fetch(SYNC_CONFIG.backendUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({ type: 'delay', delay })
+          });
+          const json = await res.json();
+          if (json.ok) showToast('Delay sent to Planning Engineer.', 'success');
+          else showToast('Delay saved locally.', 'info');
+        } else {
+          showToast('Delay saved locally.', 'info');
+        }
+      } catch (err) {
+        console.warn('Delay push failed:', err);
+        showToast('Delay saved locally.', 'info');
+      }
+
+      input.value = '';
+      updateSupDelayBadge();
+      renderEngineerDelays();
+    }
+
+    function updateSupDelayBadge() {
+      const badge = document.getElementById('supDelayTodayBadge');
+      if (!badge) return;
+      const todaysCount = state.delays.filter(d =>
+        String(d.supervisor) === state.supName && String(d.date) === state.supDate
+      ).length;
+      badge.textContent = `${todaysCount} today`;
+    }
+
     function initEventListeners() {
       document.getElementById('tabSupervisorBtn')?.addEventListener('click', () => switchTab('supervisor'));
       document.getElementById('tabEngineerBtn')?.addEventListener('click', () => switchTab('engineer'));
       document.getElementById('langEnBtn')?.addEventListener('click', () => setLanguage('en'));
       document.getElementById('langArBtn')?.addEventListener('click', () => setLanguage('ar'));
+      document.getElementById('supDelaySaveBtn')?.addEventListener('click', submitDelayReport);
+      document.getElementById('supDelayInput')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') submitDelayReport(); });
       document.getElementById('supNameSelect')?.addEventListener('change', (e) => {
         state.supName = e.target.value; state.supervisorUnlocked = false;
         const activeSup = getActiveSupervisorRecord(); const zones = getAssignedZonesForSupervisor(activeSup); state.supZone = zones[0] || '';
